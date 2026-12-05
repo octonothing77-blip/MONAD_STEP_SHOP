@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Хэрэглэгч - Monad STEP SHOP</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap&subset=cyrillic">
+<link rel="stylesheet" href="style.css">
+<style>
+  .tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--line);padding-bottom:10px}
+  .tab{flex:1;padding:10px;border:0;background:transparent;border-radius:10px;font:inherit;font-weight:700;color:var(--muted);cursor:pointer}
+  .tab.on{background:#efeaff;color:#6d4aff}
+  .ord{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  .ord-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .ord-items{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:14px}
+  .ord-line{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
+</style>
+</head>
+<body>
+<main class="wrap" style="max-width:720px">
+  <div id="authCard" class="panel hide" style="max-width:440px;margin:16px auto">
+    <div class="tabs">
+      <button type="button" class="tab on" id="tabLogin">Нэвтрэх</button>
+      <button type="button" class="tab" id="tabReg">Бүртгүүлэх</button>
+    </div>
+
+    <form id="loginForm">
+      <label for="lPhone">Утасны дугаар</label>
+      <input id="lPhone" name="phone" type="tel" inputmode="numeric" maxlength="8" placeholder="8 оронтой дугаар" required>
+      <label for="lPass">Нууц үг</label>
+      <input id="lPass" name="password" type="password" required>
+      <button class="btn block" id="loginBtn" style="margin-top:18px">Нэвтрэх</button>
+    </form>
+
+    <form id="regForm" class="hide">
+      <label for="rName">Нэр</label>
+      <input id="rName" name="name" autocomplete="name" required>
+      <label for="rPhone">Утасны дугаар</label>
+      <input id="rPhone" name="phone" type="tel" inputmode="numeric" maxlength="8" placeholder="8 оронтой дугаар" required>
+      <label for="rPass">Нууц үг (6+ тэмдэгт)</label>
+      <input id="rPass" name="password" type="password" minlength="6" required>
+      <button class="btn block" id="regBtn" style="margin-top:18px">Бүртгүүлэх</button>
+    </form>
+  </div>
+
+  <div id="dash" class="hide">
+    <div class="panel" style="margin-bottom:18px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <h2 id="uName" style="margin:0">Хэрэглэгч</h2>
+          <p class="muted small" id="uPhone" style="margin:4px 0 0"></p>
+        </div>
+        <button class="btn ghost sm" id="logoutBtn" type="button">Гарах</button>
+      </div>
+    </div>
+
+    <form id="profileForm" class="panel" style="margin-bottom:18px">
+      <h2 style="margin-top:0">Хүргэлтийн мэдээлэл</h2>
+      <label for="pName">Нэр</label>
+      <input id="pName" name="name" required>
+      <label for="pDistrict">Дүүрэг</label>
+      <select id="pDistrict" name="district">
+        <option value="">Дүүрэг сонгох...</option>
+        <option value="Баянгол">Баянгол дүүрэг</option>
+        <option value="Баянзүрх">Баянзүрх дүүрэг</option>
+        <option value="Сүхбаатар">Сүхбаатар дүүрэг</option>
+        <option value="Сонгинохайрхан">Сонгинохайрхан дүүрэг</option>
+        <option value="Хан-Уул">Хан-Уул дүүрэг</option>
+        <option value="Чингэлтэй">Чингэлтэй дүүрэг</option>
+        <option value="Налайх">Налайх дүүрэг</option>
+        <option value="Багануур">Багануур дүүрэг</option>
+        <option value="Багахангай">Багахангай дүүрэг</option>
+      </select>
+      <label for="pAddress">Дэлгэрэнгүй хаяг</label>
+      <textarea id="pAddress" name="address" rows="2"></textarea>
+      <button class="btn sm" id="saveProfileBtn" style="margin-top:14px">Хадгалах</button>
+    </form>
+
+    <div class="panel">
+      <h2 style="margin-top:0">Миний захиалгууд</h2>
+      <div id="ordersList"><p class="muted">Ачааллаж байна...</p></div>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+  layout("account");
+
+  const cleanPhone = (v) => String(v || "").replace(/\D/g, "").slice(0, 8);
+  const toAuthEmail = (phone) => `${cleanPhone(phone)}@phone.monadshop.mn`;
+
+  const errText = (m) => {
+    const s = String(m || "");
+    if (/invalid login/i.test(s)) return "Утасны дугаар эсвэл нууц үг буруу байна";
+    if (/already registered|user already registered/i.test(s)) return "Энэ дугаар бүртгэлтэй байна. Нэвтэрнэ үү";
+    if (/at least 6/i.test(s)) return "Нууц үг дор хаяж 6 тэмдэгттэй байх ёстой";
+    if (/rate limit|too many requests/i.test(s)) {
+      return "Имэйл илгээх хязгаар түр хэтэрсэн байна. Хэрэв дугаар бүртгэлтэй бол Нэвтрэх хэсгээр орно уу";
+    }
+    if (/email logins are disabled/i.test(s)) return "Supabase дээр Email нэвтрэлт идэвхгүй байна";
+    return s || "Алдаа гарлаа";
+  };
+
+  function setTab(mode) {
+    const isLogin = mode === "login";
+    $("#tabLogin").classList.toggle("on", isLogin);
+    $("#tabReg").classList.toggle("on", !isLogin);
+    $("#loginForm").classList.toggle("hide", !isLogin);
+    $("#regForm").classList.toggle("hide", isLogin);
+  }
+
+  $("#tabLogin").addEventListener("click", () => setTab("login"));
+  $("#tabReg").addEventListener("click", () => setTab("reg"));
+
+  const nextUrl = new URLSearchParams(location.search).get("next");
+
+  async function afterAuth() {
+    const user = await getUser();
+    if (!user) return;
+    if (nextUrl && !nextUrl.includes("account.html")) {
+      location.href = nextUrl;
+      return;
+    }
+    location.reload();
+  }
+
+  $("#loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const phone = cleanPhone($("#lPhone").value);
+    const password = $("#lPass").value;
+    if (phone.length !== 8) {
+      toast("8 оронтой утасны дугаар оруулна уу");
+      return;
+    }
+    const btn = $("#loginBtn");
+    btn.disabled = true;
+    btn.textContent = "Нэвтэрч байна...";
+
+    const { error } = await sb.auth.signInWithPassword({
+      email: toAuthEmail(phone),
+      password,
+    });
+
+    if (error) {
+      toast(errText(error.message));
+      btn.disabled = false;
+      btn.textContent = "Нэвтрэх";
+      return;
+    }
+    await afterAuth();
+  });
+
+  let regCooldown = false;
+
+  $("#regForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (regCooldown) {
+      toast("Түр хүлээгээд дахин оролдоно уу");
+      return;
+    }
+
+    const name = $("#rName").value.trim();
+    const phone = cleanPhone($("#rPhone").value);
+    const password = $("#rPass").value;
+
+    if (phone.length !== 8) {
+      toast("8 оронтой утасны дугаар оруулна уу");
+      return;
+    }
+
+    const btn = $("#regBtn");
+    btn.disabled = true;
+    regCooldown = true;
+    btn.textContent = "Бүртгэж байна...";
+
+    const { data, error } = await sb.auth.signUp({
+      email: toAuthEmail(phone),
+      password,
+      options: {
+        data: { name, phone },
+      },
+    });
+
+    if (error) {
+      toast(errText(error.message));
+      if (/already registered/i.test(error.message)) {
+        $("#lPhone").value = phone;
+        setTab("login");
+      }
+      setTimeout(() => {
+        regCooldown = false;
+        btn.disabled = false;
+        btn.textContent = "Бүртгүүлэх";
+      }, 4000);
+      return;
+    }
+
+    // Хэрэв session шууд үүссэн бол нэвтэрсэн гэж үзнэ
+    if (data?.session) {
+      await afterAuth();
+      return;
+    }
+
+    // Хэрэв confirm email асаалттай үед session шууд үүсээгүй бол шууд password-оор нэвтрэхийг оролдоно
+    const { error: loginErr } = await sb.auth.signInWithPassword({
+      email: toAuthEmail(phone),
+      password,
+    });
+
+    if (!loginErr) {
+      await afterAuth();
+      return;
+    }
+
+    toast("Бүртгэл үүслээ. Нэвтрэх хэсгээр орно уу");
+    $("#lPhone").value = phone;
+    setTab("login");
+    regCooldown = false;
+    btn.disabled = false;
+    btn.textContent = "Бүртгүүлэх";
+  });
+
+  function splitAddress(fullAddr) {
+    const s = String(fullAddr || "").trim();
+    const m = s.match(/^(Баянгол|Баянзүрх|Сүхбаатар|Сонгинохайрхан|Хан-Уул|Чингэлтэй|Налайх|Багануур|Багахангай)(?:\s*дүүрэг)?[,\s]+(.*)$/i);
+    if (m) return { district: m[1], rest: m[2] };
+    return { district: "", rest: s };
+  }
+
+  (async () => {
+    const user = await getUser();
+    if (!user) {
+      $("#authCard").classList.remove("hide");
+      return;
+    }
+
+    $("#dash").classList.remove("hide");
+    const m = user.user_metadata || {};
+    const phone = m.phone || String(user.email || "").split("@")[0] || "";
+    $("#uName").textContent = m.name || "Хэрэглэгч";
+    $("#uPhone").textContent = phone ? `Утас: ${phone}` : (user.email || "");
+    $("#pName").value = m.name || "";
+
+    const parsed = splitAddress(m.address || "");
+    if (parsed.district) $("#pDistrict").value = parsed.district;
+    $("#pAddress").value = parsed.rest || "";
+
+    $("#profileForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pBtn = $("#saveProfileBtn");
+      pBtn.disabled = true;
+      const newName = $("#pName").value.trim();
+      const dist = $("#pDistrict").value;
+      const addr = $("#pAddress").value.trim();
+      const fullAddr = dist ? `${dist} дүүрэг, ${addr}` : addr;
+
+      const { error } = await sb.auth.updateUser({
+        data: { name: newName, address: fullAddr },
+      });
+      pBtn.disabled = false;
+      if (error) {
+        toast(errText(error.message));
+      } else {
+        $("#uName").textContent = newName || "Хэрэглэгч";
+        toast("Мэдээлэл хадгалагдлаа");
+      }
+    });
+
+    $("#logoutBtn").addEventListener("click", async () => {
+      await sb.auth.signOut();
+      location.reload();
+    });
+
+    const { data: orders, error: ordErr } = await sb
+      .from("orders")
+      .select("id, order_no, total, status, created_at, address, items")
+      .order("created_at", { ascending: false });
+
+    if (ordErr) {
+      $("#ordersList").innerHTML = `<p class="muted">Захиалга ачаалахад алдаа гарлаа.</p>`;
+      return;
+    }
+
+    if (!orders || !orders.length) {
+      $("#ordersList").innerHTML = `<p class="muted">Танд одоогоор захиалга байхгүй байна.</p>`;
+      return;
+    }
+
+    const statusMap = {
+      pending: "Төлбөр хүлээж байна",
+      paid: "Төлөгдсөн",
+      confirmed: "Баталгаажсан",
+      shipped: "Хүргэлтэд гарсан",
+      completed: "Хүргэгдсэн",
+      cancelled: "Цуцлагдсан",
+    };
+
+    $("#ordersList").innerHTML = orders.map((o) => {
+      const itemsHtml = Array.isArray(o.items)
+        ? o.items.map((it) => `<div class="ord-line"><span>${esc(it.name || "")}${it.size ? ` (${esc(it.size)})` : ""} × ${it.qty || 1}</span><b>${money((it.price || 0) * (it.qty || 1))}</b></div>`).join("")
+        : "";
+      return `
+        <div class="ord">
+          <div class="ord-top">
+            <b>Захиалга #${esc(o.order_no)}</b>
+            <span class="badge">${esc(statusMap[o.status] || o.status)}</span>
+          </div>
+          <div class="muted small" style="margin-top:4px">${esc(o.address || "")}</div>
+          ${itemsHtml ? `<div class="ord-items">${itemsHtml}</div>` : ""}
+          <div class="ord-line" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
+            <b>Нийт дүн</b>
+            <b>${money(o.total)}</b>
+          </div>
+        </div>
+      `;
+    }).join("");
+  })();
+</script>
+</body>
+</html>
