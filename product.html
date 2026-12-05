@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Бараа - Monad Shop</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap&subset=cyrillic">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="crumb"><a href="index.html">Нүүр</a> / <a href="products.html">Бараа</a></div>
+  <div id="pd"></div>
+  <div id="rel" class="hide">
+    <div class="sec-h"><h2>Санал болгох бүтээгдэхүүн</h2></div>
+    <div class="grid" id="relGrid"></div>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+  layout("products");
+  (async () => {
+    const list = await getProducts();
+    const p = list.find((x) => x.id === new URLSearchParams(location.search).get("id"));
+    if (!p) { $("#pd").innerHTML = `<div class="empty">Бараа олдсонгүй. <br><a class="btn" style="margin-top:16px" href="products.html">Бүх бараа</a></div>`; return; }
+    document.title = p.name + " - Monad Shop";
+    const d = discount(p), out = false, hasSizes = !!p.sizes?.length;
+    let qty = 1, size = "";
+    const fee = MONAD.DELIVERY_FEE ?? 5000, freeQty = MONAD.FREE_DELIVERY_QTY ?? 3;
+    $("#pd").innerHTML = `<div class="pd">
+      <div class="pimg">${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}">` : `<div class="noimg">Зураггүй</div>`}</div>
+      <div>
+        ${p.category ? `<div class="muted small" style="margin-bottom:6px">${esc(p.category)}</div>` : ""}
+        <h1>${esc(p.name)}</h1>
+        <div class="pprice" style="margin:12px 0"><b>${money(p.price)}</b>${d ? `<s>${money(p.old_price)}</s><span class="badge">-${d}%</span>` : ""}</div>
+        <p style="color:#3d3d49">${esc(p.description || "")}</p>
+        <div class="lead">🕒 Захиалгаар · ${esc((MONAD.LEAD_TIME || "7-14 хоног") + "ийн")} дараа ирнэ</div>
+        ${out ? "" : `
+        ${hasSizes ? `<div style="margin-top:14px"><b>Размер</b> <span class="muted small" id="szHint">сонгоно уу</span>
+          <div class="sizes">${p.sizes.map((s) => `<button type="button" class="size" data-s="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` : ""}
+        <div style="display:flex;align-items:center;gap:12px;margin:18px 0">
+          <span style="font-weight:700">Тоо хэмжээ</span>
+          <div class="stepper"><button id="dec">${icon("minus")}</button><span id="qty">1</span><button id="inc">${icon("plus")}</button></div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn ghost" id="add" style="flex:1;min-width:150px">${icon("cart")} Сагслах</button>
+          <button class="btn" id="buy" style="flex:1;min-width:150px">Шууд захиалах</button>
+        </div>`}
+        <div class="infocard">${icon("truck")}<div><h3>Хүргэлт</h3><p>Хот дотор ${money(fee)}. <b>${freeQty} ба түүнээс дээш бараа авбал хүргэлт үнэгүй.</b></p></div></div>
+      </div></div>`;
+    if (!out) {
+      const set = (n) => { qty = Math.max(1, Math.min(10, n)); $("#qty").textContent = qty; };
+      $("#dec").onclick = () => set(qty - 1); $("#inc").onclick = () => set(qty + 1);
+      $$(".size").forEach((b) => b.onclick = () => { size = b.dataset.s; $$(".size").forEach((x) => x.classList.toggle("on", x === b)); $("#szHint").textContent = size; });
+      const ok = () => { if (hasSizes && !size) { toast("Размерээ сонгоно уу"); return false; } return true; };
+      $("#add").onclick = () => { if (ok() && addToCart(p.id, qty, size)) toast("Сагсанд нэмлээ"); };
+      $("#buy").onclick = () => { if (ok() && addToCart(p.id, qty, size)) location.href = "checkout.html"; };
+    }
+    const rel = list.filter((x) => x.id !== p.id && x.category === p.category).concat(list.filter((x) => x.id !== p.id && x.category !== p.category)).slice(0, 4);
+    if (rel.length) { $("#relGrid").innerHTML = rel.map(cardHTML).join(""); $("#rel").classList.remove("hide"); }
+  })();
+</script>
+</body>
+</html>

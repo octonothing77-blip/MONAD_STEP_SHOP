@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Захиалах - Monad STEP SHOP</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap&subset=cyrillic">
+<link rel="stylesheet" href="style.css">
+<style>
+  .c-line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .c-line-l{display:flex;align-items:center;gap:10px;min-width:0}
+  .c-thumb{width:44px;height:44px;border-radius:10px;object-fit:cover;border:1px solid var(--line);flex:none;background:#f5f5f8}
+  .bank-box{text-align:left;background:#f7f7fb;border:1px solid var(--line);border-radius:14px;padding:14px;margin:14px 0}
+  .bank-row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dashed #e2e2ea;font-size:14px}
+  .bank-row:last-child{border-bottom:0}
+</style>
+</head>
+<body>
+<main class="wrap" style="max-width:900px">
+  <div id="empty" class="empty hide"><p>Сагс хоосон байна.</p><a class="btn" href="products.html">Дэлгүүр хэсэх</a></div>
+
+  <div id="needLogin" class="panel qrbox hide" style="max-width:460px;margin:24px auto">
+    <div class="okmark" id="loginIcon" style="background:#efeaff;color:#6d4aff"></div>
+    <h2>Эхлээд нэвтэрнэ үү</h2>
+    <p class="muted">Захиалга өгөх болон захиалгын явцаа хянахын тулд утасны дугаараараа нэвтэрнэ үү.</p>
+    <a class="btn block" href="account.html?next=checkout.html" style="margin-top:14px">Нэвтрэх / Бүртгүүлэх</a>
+  </div>
+
+  <div id="step1" class="two hide">
+    <form id="orderForm" class="panel">
+      <h2>Хүргэлтийн мэдээлэл</h2>
+      <p id="phoneNote" class="muted small" style="margin:4px 0 0">Захиалга таны дугаарт хүргэгдэнэ.</p>
+      <label for="name">Нэр</label><input id="name" name="name" autocomplete="name" required>
+      <label for="phone">Утас</label><input id="phone" name="phone" inputmode="tel" autocomplete="tel" required>
+      <label for="district">Дүүрэг</label>
+      <select id="district" name="district" required>
+        <option value="">Дүүрэг сонгох...</option>
+        <option value="Баянгол">Баянгол дүүрэг</option>
+        <option value="Баянзүрх">Баянзүрх дүүрэг</option>
+        <option value="Сүхбаатар">Сүхбаатар дүүрэг</option>
+        <option value="Сонгинохайрхан">Сонгинохайрхан дүүрэг</option>
+        <option value="Хан-Уул">Хан-Уул дүүрэг</option>
+        <option value="Чингэлтэй">Чингэлтэй дүүрэг</option>
+        <option value="Налайх">Налайх дүүрэг</option>
+        <option value="Багануур">Багануур дүүрэг</option>
+        <option value="Багахангай">Багахангай дүүрэг</option>
+      </select>
+      <label for="address">Дэлгэрэнгүй хаяг (Хороо, хотхон, байр, тоот)</label><textarea id="address" name="address" rows="3" autocomplete="street-address" placeholder="Жишээ: 15-р хороо, Хурд хороолол 12-р байр 45 тоот" required></textarea>
+      <label for="note">Тэмдэглэл (заавал биш)</label><textarea id="note" name="note" rows="2"></textarea>
+      <button class="btn block" id="submitOrder" style="margin-top:18px">Захиалга баталгаажуулах</button>
+    </form>
+    <div class="panel">
+      <h2>Захиалгын дүн</h2>
+      <div id="lines"></div>
+      <div class="sumline" style="margin-top:8px"><span>Барааны дүн</span><span id="sub"></span></div>
+      <div class="sumline"><span>Хүргэлт (хот дотор)</span><span id="fee"></span></div>
+      <div class="sumline tot"><span>Нийт</span><span id="total"></span></div>
+      <div class="lead" style="margin-bottom:0">🕒 Захиалгаар ирнэ · захиалснаас 7-14 хоногийн дараа ирнэ</div>
+    </div>
+  </div>
+
+  <div id="step2" class="panel qrbox hide" style="max-width:480px;margin:0 auto">
+    <div class="okmark" id="okIcon"></div>
+    <h2>Захиалга бүртгэгдлээ</h2>
+    <p class="muted" id="orderInfo"></p>
+    <div class="bank-box" id="bankDetails"></div>
+    <p class="muted small">Шилжүүлэг хийсний дараа бид таны төлбөрийг шалгаж баталгаажуулна. Захиалснаас 7-14 хоногийн дараа ирнэ.</p>
+    <a class="btn block" href="account.html" style="margin-top:12px">Миний захиалгууд руу очих</a>
+    <a class="btn ghost block" href="products.html" style="margin-top:8px">Дэлгүүр хэсэх</a>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+  layout("cart");
+  $("#okIcon").innerHTML = icon("check");
+  $("#loginIcon").innerHTML = icon("user");
+  const show = (n) => {
+    $("#step1").classList.toggle("hide", n !== 1);
+    $("#step2").classList.toggle("hide", n !== 2);
+  };
+
+  function splitAddress(fullAddr) {
+    const s = String(fullAddr || "").trim();
+    const m = s.match(/^(Баянгол|Баянзүрх|Сүхбаатар|Сонгинохайрхан|Хан-Уул|Чингэлтэй|Налайх|Багануур|Багахангай)(?:\s*дүүрэг)?[,\s]+(.*)$/i);
+    if (m) return { district: m[1], rest: m[2] };
+    return { district: "", rest: s };
+  }
+
+  (async () => {
+    const list = await getProducts();
+    const lines = Object.entries(cart).map(([k, q]) => ({ p: list.find((x) => x.id === cparse(k).id), q, size: cparse(k).size })).filter((l) => l.p);
+    if (!lines.length) { $("#empty").classList.remove("hide"); return; }
+
+    const user = await getUser();
+    if (!user) {
+      $("#needLogin").classList.remove("hide");
+      return;
+    }
+
+    $("#lines").innerHTML = lines.map(({ p, q, size }) => `
+      <div class="c-line">
+        <div class="c-line-l">
+          ${p.image_url ? `<img class="c-thumb" src="${esc(p.image_url)}" alt="${esc(p.name)}">` : `<div class="c-thumb"></div>`}
+          <span>${esc(p.name)}${size ? ` (${esc(size)})` : ""} × ${q}</span>
+        </div>
+        <b>${money(p.price * q)}</b>
+      </div>`).join("");
+    const sub = lines.reduce((s, l) => s + l.p.price * l.q, 0), fee = deliveryFee(lines.reduce((s, l) => s + l.q, 0));
+    $("#sub").textContent = money(sub); $("#fee").textContent = fee ? money(fee) : "Үнэгүй"; $("#total").textContent = money(sub + fee);
+    show(1);
+
+    const saved = store.get("monad_contact", {});
+    if (saved.name) $("#name").value = saved.name;
+    if (saved.phone) $("#phone").value = saved.phone;
+    if (saved.district) $("#district").value = saved.district;
+    if (saved.address) $("#address").value = saved.address;
+
+    const m = user.user_metadata || {};
+    if (m.phone) {
+      $("#phone").value = m.phone;
+      $("#phone").readOnly = true;
+    } else {
+      $("#phone").readOnly = false;
+    }
+    if (m.name) $("#name").value = m.name;
+    if (m.address) {
+      const parsed = splitAddress(m.address);
+      if (parsed.district) $("#district").value = parsed.district;
+      $("#address").value = parsed.rest;
+    }
+  })();
+
+  $("#orderForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const district = f.get("district");
+    const rawAddress = f.get("address").trim();
+    const fullAddress = district ? `${district} дүүрэг, ${rawAddress}` : rawAddress;
+
+    const btn = $("#submitOrder"); btn.disabled = true; btn.textContent = "Түр хүлээнэ үү...";
+    let order;
+    try {
+      const items = Object.entries(cart).map(([k, qty]) => ({ id: cparse(k).id, size: cparse(k).size, qty }));
+      const { data, error } = await sb.rpc("create_order", {
+        p_name: f.get("name"), p_phone: f.get("phone"), p_address: fullAddress, p_note: f.get("note"), p_items: items,
+      });
+      if (error) throw error;
+      order = data;
+    } catch (err) {
+      toast(err.message || "Алдаа гарлаа");
+      btn.disabled = false; btn.textContent = "Захиалга баталгаажуулах"; return;
+    }
+
+    store.set("monad_contact", { name: f.get("name"), phone: f.get("phone"), district, address: rawAddress });
+    cart = {}; saveCart();
+    getUser().then((u) => { if (u) sb.auth.updateUser({ data: { name: f.get("name"), address: fullAddress } }); });
+
+    $("#orderInfo").textContent = `Захиалга #${order.order_no} · Төлөх дүн: ${money(order.total)}`;
+    $("#bankDetails").innerHTML = `
+      <div class="bank-row"><span class="muted">Банк</span><b>${esc(MONAD.BANK_NAME || "Хаан банк")}</b></div>
+      <div class="bank-row"><span class="muted">Дансны дугаар</span><b>${esc(MONAD.BANK_ACCOUNT || "5000000000")}</b></div>
+      <div class="bank-row"><span class="muted">Хүлээн авагч</span><b>${esc(MONAD.BANK_HOLDER || "MONAD STEP")}</b></div>
+      <div class="bank-row"><span class="muted">Төлөх дүн</span><b>${money(order.total)}</b></div>
+      <div class="bank-row"><span class="muted">Гүйлгээний утга</span><b>#${order.order_no} ${esc(f.get("phone"))}</b></div>`;
+    show(2);
+  });
+</script>
+</body>
+</html>

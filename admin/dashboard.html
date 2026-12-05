@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monad Admin - Хяналтын самбар</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap&subset=cyrillic">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside><div class="scrim" id="scrim"></div>
+  <div class="main">
+    <div class="topbar" id="topbar"></div>
+    <div class="page">
+      <div class="stats" id="stats"></div>
+      <div class="cols">
+        <div class="card"><h3>Сүүлийн 7 хоногийн орлого</h3><div class="bars" id="chart"></div></div>
+        <div class="card"><h3>Их захиалагдсан бараа (7 хоног)</h3><div class="list" id="low"></div></div>
+      </div>
+      <div class="card tbl" style="margin-top:16px">
+        <div style="padding:18px 20px 0;display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Сүүлийн захиалгууд</h3><a class="btn soft sm" href="orders.html">Бүгдийг харах</a></div>
+        <div class="scroll"><table><thead><tr><th>#</th><th>Үйлчлүүлэгч</th><th>Дүн</th><th>Төлөв</th></tr></thead><tbody id="recent"></tbody></table></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../config.js"></script>
+<script src="common.js"></script>
+<script>
+  const DAYS = ["Ня", "Да", "Мя", "Лх", "Пү", "Ба", "Бя"];
+  const dayKey = (d) => new Date(d).toLocaleDateString("en-CA");
+
+  async function load() {
+    const since = new Date(Date.now() - 7 * 864e5).toISOString();
+    const [{ data: orders = [] }, { data: prods = [] }] = await Promise.all([
+      sb.from("orders").select("*, order_items(*)").gte("created_at", since).order("created_at", { ascending: false }).limit(500),
+      sb.from("products").select("id,name,image_url").limit(500),
+    ]);
+    const { data: pend } = await sb.from("orders").select("id,status").in("status", ["pending", "paid"]);
+    const today = dayKey(new Date());
+    const paidSet = (o) => o.status === "paid" || o.status === "confirmed";
+    const todays = orders.filter((o) => dayKey(o.created_at) === today && o.status !== "cancelled");
+    const rev7 = orders.filter(paidSet).reduce((s, o) => s + Number(o.total), 0);
+    const toConfirm = (pend || []).filter((o) => o.status === "paid").length;
+    const waiting = (pend || []).filter((o) => o.status === "pending").length;
+
+    const stat = (cls, ic, val, label) => `<div class="card stat"><div class="ico ${cls}">${aicon(ic)}</div><div><b>${val}</b><span>${label}</span></div></div>`;
+    $("stats").innerHTML =
+      stat("c-brand", "bag", todays.length, "Өнөөдрийн захиалга") +
+      stat("c-ok", "money", money(rev7), "7 хоногийн орлого") +
+      stat("c-blue", "check", toConfirm, "Батлах хүлээж буй") +
+      stat("c-warn", "clock", waiting, "Төлбөр хүлээж буй");
+
+    // 7 honogiin orlogo
+    const days = [...Array(7)].map((_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5); return { k: dayKey(d), l: DAYS[d.getDay()], v: 0 }; });
+    orders.filter(paidSet).forEach((o) => { const d = days.find((x) => x.k === dayKey(o.created_at)); if (d) d.v += Number(o.total); });
+    const max = Math.max(...days.map((d) => d.v), 1);
+    $("chart").innerHTML = days.map((d) => `<div><em>${d.v ? (d.v >= 1000 ? Math.round(d.v / 1000) + "k" : d.v) : ""}</em><i style="height:${Math.max(d.v / max * 100, 2)}%"></i>${d.l}</div>`).join("");
+
+    // Hamgiin ih zahialagdsan baraa (tsutslagdaaguй zahialgaas)
+    const cnt = {};
+    orders.filter((o) => o.status !== "cancelled").forEach((o) => o.order_items.forEach((i) => { cnt[i.name] = (cnt[i.name] || 0) + i.qty; }));
+    const img = Object.fromEntries(prods.map((p) => [p.name, p.image_url]));
+    const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    $("low").innerHTML = top.map(([name, n]) => `<div class="row">
+      ${img[name] ? `<img class="thumb" style="width:42px;height:42px" src="${esc(img[name])}" alt="">` : ""}
+      <div class="grow"><b>${esc(name)}</b></div>
+      <span class="tag confirmed">${n} ш</span></div>`).join("") || `<div class="empty">Захиалга хараахан алга</div>`;
+
+    $("recent").innerHTML = orders.slice(0, 6).map((o) => `<tr>
+      <td><b>#${o.order_no}</b><div class="muted small">${new Date(o.created_at).toLocaleString("mn-MN")}</div></td>
+      <td>${esc(o.customer_name)}<div class="muted small">${esc(o.phone)}</div></td>
+      <td><b>${money(o.total)}</b></td><td><span class="tag ${o.status}">${STATUS[o.status]}</span></td></tr>`).join("")
+      || `<tr><td colspan="4" class="empty">Захиалга алга</td></tr>`;
+  }
+
+  requireAdmin("dashboard", "Хяналтын самбар", "Дэлгүүрийн ерөнхий байдал").then((u) => {
+    if (!u) return; load(); setInterval(load, 30000);
+  });
+</script>
+</body>
+</html>

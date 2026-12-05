@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Бараа - Monad Shop</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap&subset=cyrillic">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="toolbar">
+    <div class="searchbox"><span id="si"></span><input id="q" placeholder="Бараа хайх..." type="search"></div>
+    <div class="chips" id="cats" style="margin:0"></div>
+    <select id="sort">
+      <option value="new">Эрэмбэ: Шинэ</option>
+      <option value="asc">Үнэ: Багаас их</option>
+      <option value="desc">Үнэ: Ихээс бага</option>
+      <option value="sale">Хамгийн их хямдрал</option>
+    </select>
+  </div>
+  <p class="muted small" id="count"></p>
+  <div class="grid" id="grid"></div>
+  <p id="empty" class="empty hide">Бараа олдсонгүй.</p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+  layout("products");
+  $("#si").innerHTML = icon("search");
+  const params = new URLSearchParams(location.search);
+  let cat = params.get("cat") || "", saleOnly = params.get("sale") === "1";
+  $("#q").value = params.get("q") || "";
+  if (params.get("focus")) $("#q").focus();
+  let all = [];
+
+  function render() {
+    const q = $("#q").value.trim().toLowerCase();
+    let list = all.filter((p) =>
+      (!q || p.name.toLowerCase().includes(q) || (p.description || "").toLowerCase().includes(q)) &&
+      (!cat || p.category === cat) && (!saleOnly || discount(p) > 0));
+    const s = $("#sort").value;
+    if (s === "asc") list.sort((a, b) => a.price - b.price);
+    if (s === "desc") list.sort((a, b) => b.price - a.price);
+    if (s === "sale") list.sort((a, b) => discount(b) - discount(a));
+    $("#grid").innerHTML = list.map(cardHTML).join("");
+    $("#empty").classList.toggle("hide", list.length > 0);
+    $("#count").textContent = list.length + " бараа";
+    const cats = [...new Set(all.map((p) => p.category).filter(Boolean))];
+    $("#cats").innerHTML =
+      `<button class="chip ${!cat && !saleOnly ? "on" : ""}" data-c="">Бүгд</button>` +
+      `<button class="chip ${saleOnly ? "on" : ""}" data-sale="1">Хямдралтай</button>` +
+      cats.map((c) => `<button class="chip ${cat === c ? "on" : ""}" data-c="${esc(c)}">${esc(c)}</button>`).join("");
+  }
+  $("#cats").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.sale) { saleOnly = !saleOnly; } else { cat = b.dataset.c; saleOnly = false; }
+    render();
+  });
+  $("#q").addEventListener("input", render);
+  $("#sort").addEventListener("change", render);
+  getProducts().then((l) => { all = l; render(); });
+</script>
+</body>
+</html>

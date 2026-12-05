@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Захиалга хайх - Monad Shop</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap&subset=cyrillic">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap" style="max-width:560px">
+  <h1 style="font-size:24px;margin-bottom:4px">Захиалга хайх</h1>
+  <p class="muted" style="margin-top:0">Захиалгын дугаар болон утасны дугаараараа төлөвөө шалгана уу.</p>
+  <form id="f" class="panel">
+    <label for="no" style="margin-top:0">Захиалгын дугаар</label><input id="no" inputmode="numeric" placeholder="Жишээ: 12" required>
+    <label for="phone">Утасны дугаар</label><input id="phone" inputmode="tel" required>
+    <button class="btn block" style="margin-top:16px" id="go">Хайх</button>
+  </form>
+  <div id="recent" class="chips hide"></div>
+  <div id="res"></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+  layout("orders");
+  const LABEL = { pending: "Төлбөр хүлээж байна", paid: "Төлөгдсөн", confirmed: "Баталгаажсан", cancelled: "Цуцлагдсан" };
+  const recent = store.get("monad_orders", []);
+  if (recent.length) {
+    $("#recent").classList.remove("hide");
+    $("#recent").innerHTML = recent.map((o) => `<button class="chip" data-no="${o.no}" data-ph="${esc(o.phone)}">Захиалга #${o.no}</button>`).join("");
+  }
+  $("#recent").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    $("#no").value = b.dataset.no; $("#phone").value = b.dataset.ph; search();
+  });
+  $("#f").addEventListener("submit", (e) => { e.preventDefault(); search(); });
+
+  async function search() {
+    const btn = $("#go"); btn.disabled = true;
+    const { data, error } = await sb.rpc("track_order", { p_order_no: Number($("#no").value), p_phone: $("#phone").value });
+    btn.disabled = false;
+    if (error) return toast(error.message);
+    if (!data) { $("#res").innerHTML = `<div class="panel">Захиалга олдсонгүй. Дугаар, утсаа шалгана уу.</div>`; return; }
+    const st = data.status, order = ["pending", "paid", "confirmed"];
+    const idx = order.indexOf(st);
+    $("#res").innerHTML = `<div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Захиалга #${data.order_no}</h2><span class="pill ${st}">${LABEL[st]}</span></div>
+      <p class="muted small" style="margin:4px 0 0">${new Date(data.created_at).toLocaleString("mn-MN")}</p>
+      ${st === "cancelled" ? "" : `<div class="tl">${order.map((s, i) => `<div class="${i <= idx ? "done" : ""}">${LABEL[s]}</div>`).join("")}</div>`}
+      <div style="margin-top:12px">${data.items.map((i) => `<div class="sline"><span>${esc(i.name)}${i.size ? ` (${esc(i.size)})` : ""} × ${i.qty}</span><b>${money(i.price * i.qty)}</b></div>`).join("")}</div>
+      <div class="sumline"><span>Хүргэлт</span><span>${Number(data.delivery_fee) ? money(data.delivery_fee) : "Үнэгүй"}</span></div>
+      <div class="sumline tot"><span>Нийт</span><span>${money(data.total)}</span></div>
+    </div>`;
+  }
+</script>
+</body>
+</html>

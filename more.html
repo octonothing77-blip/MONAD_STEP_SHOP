@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Бусад - Monad Shop</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap&subset=cyrillic">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap" style="max-width:640px">
+  <h1 style="font-size:24px;margin-bottom:14px">Бусад</h1>
+
+  <div class="infocard" style="margin-top:0"><span id="i1"></span><div><h3>Хүргэлтийн нөхцөл</h3><p>Хот дотор 7-14 хоногийн дотор хүргэнэ. Хүргэлтийн төлбөр 5,000₮. 3 ба түүнээс дээш бараа авбал хүргэлт үнэгүй.</p></div></div>
+  <div class="infocard"><span id="i2"></span><div><h3>Төлбөрийн нөхцөл</h3><p>Төлбөрийг QPay-р (банкны апп, QR) төлнө. Төлбөр төлөгдсөний дараа захиалга баталгаажна.</p></div></div>
+  <div class="infocard"><span id="i3"></span><div><h3>Холбоо барих</h3><p id="contact"></p></div></div>
+
+  <a class="btn ghost block" href="orders.html" style="margin-top:14px">Захиалга хайх (нэвтрээгүй бол)</a>
+
+  <div class="sec-h"><h2>Түгээмэл асуулт</h2></div>
+  <details><summary>Бараа хэзээ ирэх вэ?</summary><p>Бараа захиалгаар ирдэг. Төлбөр төлөгдсөнөөс хойш 7-14 хоногийн дараа ирнэ, ирмэгц бид тантай холбогдоно.</p></details>
+  <details><summary>Захиалгаа хэрхэн шалгах вэ?</summary><p>"Нэвтрэх" цэсээр утасны дугаараараа орж "Миний захиалгууд"-аас харна. Нэвтрээгүй бол "Захиалга хайх" хэсэгт дугаар, утсаа оруулна.</p></details>
+  <details><summary>Төлбөр төлөгдсөн эсэхийг яаж мэдэх вэ?</summary><p>QPay-р төлсний дараа хуудас автоматаар шинэчлэгдэж "Төлбөр амжилттай" гэж харуулна.</p></details>
+  <details><summary>Захиалгаа цуцлах боломжтой юу?</summary><p>Бидэнтэй холбогдож цуцлуулна. Цуцлагдсан захиалгын бараа агуулахад буцаж орно.</p></details>
+
+  <div class="sec-h"><h2>Дуртай бараа</h2></div>
+  <div class="grid" id="favs"></div>
+  <p class="muted" id="nofav">Дуртай бараа сонгоогүй байна.</p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+  layout("more");
+  $("#i1").innerHTML = icon("truck"); $("#i2").innerHTML = icon("wallet"); $("#i3").innerHTML = icon("phone");
+  $("#contact").innerHTML = `Утас: ${esc(MONAD.PHONE || "")}<br>Имэйл: ${esc(MONAD.EMAIL || "")}`;
+  getProducts().then((list) => {
+    const f = list.filter((p) => favs.includes(p.id));
+    $("#favs").innerHTML = f.map(cardHTML).join("");
+    $("#nofav").classList.toggle("hide", f.length > 0);
+  });
+</script>
+</body>
+</html>

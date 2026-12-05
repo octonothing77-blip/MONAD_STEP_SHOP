@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Нэвтрэх - Monad Shop</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap&subset=cyrillic">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap" style="max-width:560px"><div id="view"></div></main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+  layout("account");
+  const LABEL = { pending: "Төлбөр хүлээж байна", paid: "Төлөгдсөн", confirmed: "Баталгаажсан", cancelled: "Цуцлагдсан" };
+  const view = $("#view");
+  const nextUrl = new URLSearchParams(location.search).get("next");
+  const errText = (m) => /invalid login/i.test(m) ? "Утасны дугаар эсвэл нууц үг буруу байна"
+    : /already registered/i.test(m) ? "Энэ дугаар бүртгэлтэй байна. Нэвтэрнэ үү"
+    : /at least 6/i.test(m) ? "Нууц үг дор хаяж 6 тэмдэгттэй байх ёстой" : m;
+
+  function authView(mode) {
+    const reg = mode === "register";
+    view.innerHTML = `<h1 style="text-align:center;font-size:26px;margin:10px 0 18px">${reg ? "Бүртгүүлэх" : "Нэвтрэх"}</h1>
+      <form id="af">
+        ${reg ? `<label for="name">Нэр</label><input id="name" autocomplete="name" required>` : ""}
+        <label for="phone">Утасны дугаар</label><input id="phone" inputmode="tel" autocomplete="tel" placeholder="8 оронтой дугаар" required>
+        <label for="pw">Нууц үг</label><input id="pw" type="password" autocomplete="${reg ? "new-password" : "current-password"}" minlength="6" placeholder="${reg ? "Дор хаяж 6 тэмдэгт" : "Таны нэвтрэх нууц үг"}" required>
+        <button class="btn block" id="abtn" style="margin-top:18px">${reg ? "Бүртгүүлэх" : "Нэвтрэх"}</button>
+      </form>
+      <p style="text-align:center;margin-top:18px" class="muted">${reg ? "Бүртгэлтэй юу?" : "Шинэ хэрэглэгч үү?"}
+        <a href="#" id="sw" style="color:#16161d;font-weight:700;text-decoration:underline">${reg ? "Нэвтрэх" : "Бүртгэл үүсгэх"}</a></p>`;
+    $("#sw").onclick = (e) => { e.preventDefault(); authView(reg ? "login" : "register"); };
+    $("#af").onsubmit = async (e) => {
+      e.preventDefault();
+      const phone = normPhone($("#phone").value);
+      if (!phone) return toast("Утасны дугаар 8 оронтой байх ёстой");
+      const btn = $("#abtn"); btn.disabled = true;
+      let error;
+      if (reg) {
+        const r = await sb.auth.signUp({ email: phoneEmail(phone), password: $("#pw").value, options: { data: { phone, name: $("#name").value.trim() } } });
+        error = r.error;
+        if (!error && !r.data.session) error = { message: "Supabase дээр Authentication > Providers > Email > 'Confirm email'-ийг унтраана уу" };
+      } else {
+        ({ error } = await sb.auth.signInWithPassword({ email: phoneEmail(phone), password: $("#pw").value }));
+      }
+      btn.disabled = false;
+      if (error) return toast(errText(error.message));
+      if (nextUrl) { location.href = nextUrl; return; }
+      render();
+    };
+  }
+
+  function profileView(user) {
+    const m = user.user_metadata || {};
+    view.innerHTML = `
+      <div class="panel" style="display:flex;gap:14px;align-items:center">
+        <div class="okmark" style="margin:0;background:#efeaff;color:#6d4aff;flex:none">${icon("user")}</div>
+        <div style="flex:1;min-width:0"><b style="font-size:18px">${esc(m.name || "Хэрэглэгч")}</b><div class="muted">${esc(m.phone || "")}</div></div>
+        <button class="btn ghost sm" id="out">Гарах</button>
+      </div>
+      <form id="pf" class="panel">
+        <h2>Хүргэлтийн мэдээлэл</h2>
+        <label for="name" style="margin-top:8px">Нэр</label><input id="name" value="${esc(m.name || "")}" required>
+        <label>Утас (хүргэлт, захиалга энэ дугаарт холбогдоно)</label><input value="${esc(m.phone || "")}" disabled>
+        <label for="address">Хаяг</label><textarea id="address" rows="2">${esc(m.address || "")}</textarea>
+        <button class="btn block" style="margin-top:14px">Хадгалах</button>
+      </form>
+      <div class="panel" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+        <div><b style="color:#dc2626">Аккаунт устгах</b><div class="muted small">Бүртгэл бүрмөсөн устгагдана.</div></div>
+        <button type="button" class="btn ghost sm" id="delAcc" style="color:#dc2626;border-color:#fecaca">Устгах</button>
+      </div>
+      <div class="sec-h" style="margin-top:8px"><h2>Миний захиалгууд</h2></div>
+      <div id="ords" class="muted">Ачаалж байна...</div>`;
+    $("#out").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+    $("#delAcc").onclick = async () => {
+      if (!confirm("Аккаунтаа бүрмөсөн устгах уу? Сэргээх боломжгүй.")) return;
+      const btn = $("#delAcc"); btn.disabled = true;
+      const { error } = await sb.rpc("delete_my_account");
+      if (error) { btn.disabled = false; return toast(error.message); }
+      await sb.auth.signOut();
+      toast("Аккаунт устгагдлаа");
+      location.reload();
+    };
+    $("#pf").onsubmit = async (e) => {
+      e.preventDefault();
+      const { error } = await sb.auth.updateUser({ data: { name: $("#name").value.trim(), address: $("#address").value.trim() } });
+      toast(error ? error.message : "Хадгаллаа");
+    };
+    sb.from("orders").select("*, order_items(*)").order("created_at", { ascending: false }).limit(50).then(({ data, error }) => {
+      if (error) { $("#ords").textContent = error.message; return; }
+      $("#ords").innerHTML = data.length ? data.map((o) => `<div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center"><b>Захиалга #${o.order_no}</b><span class="pill ${o.status}">${LABEL[o.status]}</span></div>
+        <div class="muted small">${new Date(o.created_at).toLocaleString("mn-MN")}</div>
+        <div style="margin-top:8px">${o.order_items.map((i) => `<div class="sline"><span>${esc(i.name)}${i.size ? ` (${esc(i.size)})` : ""} × ${i.qty}</span><b>${money(i.price * i.qty)}</b></div>`).join("")}</div>
+        <div class="sumline"><span>Хүргэлт</span><span>${Number(o.delivery_fee) ? money(o.delivery_fee) : "Үнэгүй"}</span></div>
+        <div class="sumline tot"><span>Нийт</span><span>${money(o.total)}</span></div>
+      </div>`).join("") : `<div class="panel muted" style="text-align:center">Захиалга одоогоор алга.</div>`;
+    });
+  }
+
+  async function render() {
+    const u = await getUser();
+    if (u && nextUrl) { location.href = nextUrl; return; }
+    u ? profileView(u) : authView("login");
+    sb.auth.getSession().then(({ data: { session } }) => $$(".nav-account span").forEach((s) => (s.textContent = session ? "Профайл" : "Нэвтрэх")));
+  }
+  render();
+</script>
+</body>
+</html>

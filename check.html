@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Холболт шалгах - Monad Shop</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap&subset=cyrillic">
+<link rel="stylesheet" href="style.css">
+<style>.t{display:flex;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}.t:last-child{border:0}.t i{font-style:normal;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:800;flex:none;font-size:14px}.t.ok i{background:#dcfce7;color:#15803d}.t.no i{background:#fee2e2;color:#b91c1c}.t.wait i{background:#f1f1f5}.t.warn i{background:#fef3c7;color:#b45309}.t p{margin:2px 0 0;color:var(--ink2);font-size:13.5px}</style>
+</head>
+<body>
+<main class="wrap" style="max-width:640px">
+  <h1 style="font-size:24px;margin-bottom:4px">Холболт шалгах</h1>
+  <p class="muted" style="margin-top:0">Supabase болон QPay зөв холбогдсон эсэхийг автоматаар шалгана.</p>
+  <div class="panel" id="list"></div>
+  <button class="btn" onclick="location.reload()">Дахин шалгах</button>
+  <a class="btn ghost" href="index.html" style="margin-left:8px">Дэлгүүр</a>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+  const sb = supabase.createClient(MONAD.SUPABASE_URL, MONAD.SUPABASE_ANON_KEY);
+  const list = document.getElementById("list");
+  const row = (state, title, text = "") => `<div class="t ${state}"><i>${{ ok: "✓", no: "✕", warn: "!", wait: "…" }[state]}</i><div><b>${title}</b><p>${text}</p></div></div>`;
+  const out = [];
+  const add = (s, t, x) => { out.push(row(s, t, x)); list.innerHTML = out.join(""); };
+
+  (async () => {
+    const placeholder = /YOUR-/.test(MONAD.SUPABASE_URL + MONAD.SUPABASE_ANON_KEY);
+    add(placeholder ? "no" : "ok", "config.js", placeholder ? "URL, key бөглөгдөөгүй байна." : MONAD.SUPABASE_URL);
+    if (placeholder) return;
+
+    // 1) products husnegt
+    const pr = await sb.from("products").select("id", { count: "exact", head: true });
+    if (pr.error) add("no", "products хүснэгт", `${pr.error.message}<br>→ SQL Editor дээр <b>schema.sql</b>-ийг ажиллуулна уу. (Алдаа "Failed to fetch" бол URL буруу эсвэл интернэтгүй.)`);
+    else add(pr.count ? "ok" : "warn", "products хүснэгт", pr.count ? `${pr.count} бараа байна` : "Хүснэгт бий, гэхдээ бараа алга. <b>seed.sql</b>-ийг ажиллуулна уу.");
+
+    // 2) create_order function (hooson utgaar duudahad aldaa ugdug: function baigaa gesen ug)
+    const co = await sb.rpc("create_order", { p_name: "", p_phone: "", p_address: "", p_note: null, p_items: [] });
+    add(co.error && co.error.code === "PGRST202" ? "no" : "ok", "create_order функц", co.error && co.error.code === "PGRST202" ? "Үүсээгүй. <b>schema.sql</b>-ийг ажиллуулна уу." : "Бэлэн");
+    const to = await sb.rpc("track_order", { p_order_no: 0, p_phone: "0" });
+    add(to.error && to.error.code === "PGRST202" ? "no" : "ok", "track_order функц", to.error && to.error.code === "PGRST202" ? "Үүсээгүй. <b>schema.sql</b>-ийг дахин ажиллуулна уу." : "Бэлэн");
+
+    // 3) storage
+    const st = await sb.storage.from("products").list("", { limit: 1 });
+    add(st.error ? "no" : "ok", "products зургийн сан (storage)", st.error ? st.error.message + "<br>→ <b>schema.sql</b>-ийг ажиллуулна уу." : "Бэлэн");
+
+    // 4) nevtersen hereglegch / admin
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) add("warn", "Админ", "Нэвтрээгүй байна. <a href='admin/' style='text-decoration:underline'>/admin/</a> дээр нэвтэрнэ үү.");
+    else {
+      const ad = await sb.from("admins").select("user_id").eq("user_id", session.user.id).maybeSingle();
+      add(ad.data ? "ok" : "warn", "Админ эрх", ad.data ? session.user.email + " админ" : session.user.email + " нэвтэрсэн, админ биш. <b>add_admin.sql</b>-ийг ажиллуулна уу.");
+    }
+
+    // 5) QPay edge function
+    const fn = await sb.functions.invoke("qpay", { body: { action: "check", order_id: "00000000-0000-0000-0000-000000000000" } });
+    const deployed = fn.error ? fn.error.name === "FunctionsHttpError" : true;
+    add(deployed ? "ok" : "warn", "QPay функц (qpay)", deployed ? "Байршсан байна." : "Байршаагүй. QPay-гүйгээр захиалга бүртгэгдэнэ, төлбөрийг админ гараар баталгаажуулна. README-ийн 2-р хэсгийг үзнэ үү.");
+  })().catch((e) => add("no", "Алдаа", e.message));
+</script>
+</body>
+</html>

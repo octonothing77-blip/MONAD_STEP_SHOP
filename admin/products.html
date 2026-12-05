@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monad Admin - Бараа</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap&subset=cyrillic">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside><div class="scrim" id="scrim"></div>
+  <div class="main">
+    <div class="topbar" id="topbar"></div>
+    <div class="page">
+      <div class="toolbar">
+        <input class="grow" id="q" type="search" placeholder="Бараа хайх...">
+        <button class="btn ghost" id="importBtn">⬇ Каталог оруулах</button>
+        <button class="btn" id="newProduct">+ Бараа нэмэх</button>
+      </div>
+      <div class="card tbl"><div class="scroll"><table>
+        <thead><tr><th></th><th>Нэр</th><th>Үнэ</th><th>Дэлгүүрт</th><th></th></tr></thead>
+        <tbody id="body"></tbody></table></div></div>
+    </div>
+  </div>
+</div>
+
+<div id="pOverlay" class="overlay">
+  <div class="modal">
+    <h3 id="pTitle">Бараа</h3>
+    <form id="pForm">
+      <input type="hidden" name="id">
+      <label>Нэр</label><input name="name" required>
+      <div class="g2">
+        <div><label>Ангилал</label><input name="category" list="cats" placeholder="Жишээ: Хувцас"><datalist id="cats"></datalist></div>
+        <div><label>Үнэ (₮)</label><input name="price" type="number" min="0" step="1" required></div>
+        <div><label>Хуучин үнэ (хямдрал)</label><input name="old_price" type="number" min="0" step="1" placeholder="Заавал биш"></div>
+      </div>
+      <label>Размер <span class="muted small">(таслалаар тусгаарлана, хоосон бол размергүй)</span></label>
+      <input name="sizes" placeholder="S, M, L, XL">
+      <div class="seg" style="margin-top:8px"><button type="button" data-preset="S, M, L, XL">Хувцас S–XL</button><button type="button" data-preset="40, 41, 42, 43, 44">Гутал 40–44</button><button type="button" data-preset="">Размергүй</button></div>
+      <label>Тайлбар</label><textarea name="description" rows="3"></textarea>
+      <label>Зураг</label>
+      <div class="imgpick"><img id="pPreview" class="hide" alt=""><input name="image" type="file" accept="image/*"></div>
+      <label style="display:flex;align-items:center;gap:10px;margin-top:18px"><span class="sw"><input type="checkbox" name="active" checked><span></span></span> Дэлгүүрт харуулах</label>
+      <div style="display:flex;gap:10px;margin-top:22px">
+        <button type="button" class="btn ghost" id="pCancel">Болих</button>
+        <button class="btn" style="flex:1" id="pSave">Хадгалах</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="iOverlay" class="overlay">
+  <div class="modal">
+    <h3>Каталог оруулах</h3>
+    <p class="muted" style="margin:4px 0 14px">Бэлэн бараануудыг (зураг, үнэ, размер) нэг дарж дэлгүүрт нэмнэ. Бараа бүгд захиалгаар ирнэ, үлдэгдэл шаардахгүй. Аль хэдийн байгаа нэртэй бараа давхардахгүй.</p>
+    <div id="iList" class="list" style="max-height:260px;overflow:auto;margin-bottom:12px"></div>
+    <label style="display:flex;align-items:center;gap:10px;margin-top:16px"><span class="sw"><input type="checkbox" id="iDemo" checked><span></span></span> Туршилтын (demo) барааг устгах</label>
+    <div style="display:flex;gap:10px;margin-top:20px">
+      <button class="btn ghost" id="iCancel">Болих</button>
+      <button class="btn" style="flex:1" id="iGo">Оруулах</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../config.js"></script>
+<script src="common.js"></script>
+<script src="catalog.js"></script>
+<script>
+  let products = [];
+
+  async function load() {
+    const { data, error } = await sb.from("products").select("*").order("created_at", { ascending: false }).order("name");
+    if (error) return toast(error.message);
+    products = data; render();
+    $("cats").innerHTML = [...new Set(data.map((p) => p.category).filter(Boolean))].map((c) => `<option value="${esc(c)}">`).join("");
+  }
+
+  function render() {
+    const q = $("q").value.trim().toLowerCase();
+    const list = products.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.category || "").toLowerCase().includes(q));
+    $("body").innerHTML = list.map((p) => {
+      const d = p.old_price && p.old_price > p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0;
+      return `<tr>
+      <td>${p.image_url ? `<img class="thumb" src="${esc(p.image_url)}" alt="">` : `<div class="thumb"></div>`}</td>
+      <td><b>${esc(p.name)}</b>${p.category ? `<div class="muted small">${esc(p.category)}${p.sizes?.length ? " · " + esc(p.sizes.join(", ")) : ""}</div>` : ""}</td>
+      <td><b>${money(p.price)}</b>${d ? `<div class="small"><s class="muted">${money(p.old_price)}</s> <span class="tag cancelled" style="padding:1px 8px">-${d}%</span></div>` : ""}</td>
+      <td><label class="sw"><input type="checkbox" data-act="${p.id}" ${p.active ? "checked" : ""}><span></span></label></td>
+      <td><div class="acts"><button class="btn ghost sm" data-edit="${p.id}">Засах</button><button class="btn bad sm" data-del="${p.id}">Устгах</button></div></td></tr>`;
+    }).join("") || `<tr><td colspan="5" class="empty">Бараа алга. "Бараа нэмэх" товчийг дарна уу.</td></tr>`;
+  }
+  $("q").addEventListener("input", render);
+
+  function openForm(p) {
+    const f = $("pForm"); f.reset();
+    $("pTitle").textContent = p ? "Бараа засах" : "Бараа нэмэх";
+    f.id.value = p?.id || ""; f.name.value = p?.name || ""; f.category.value = p?.category || "";
+    f.description.value = p?.description || ""; f.price.value = p?.price ?? ""; f.old_price.value = p?.old_price ?? "";
+    f.active.checked = p ? p.active : true; f.sizes.value = (p?.sizes || []).join(", ");
+    $("pPreview").src = p?.image_url || ""; $("pPreview").classList.toggle("hide", !p?.image_url);
+    $("pOverlay").classList.add("open");
+  }
+  $("newProduct").onclick = () => openForm(null);
+  $("pCancel").onclick = () => $("pOverlay").classList.remove("open");
+  $("pOverlay").addEventListener("click", (e) => { if (e.target === $("pOverlay")) $("pOverlay").classList.remove("open"); });
+  $("pForm").image.addEventListener("change", (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    $("pPreview").src = URL.createObjectURL(file); $("pPreview").classList.remove("hide");
+  });
+
+  $("body").addEventListener("click", async (e) => {
+    const ed = e.target.closest("[data-edit]"), del = e.target.closest("[data-del]");
+    if (ed) openForm(products.find((p) => p.id === ed.dataset.edit));
+    if (del) {
+      if (!confirm("Энэ барааг устгах уу?")) return;
+      const { error } = await sb.from("products").delete().eq("id", del.dataset.del);
+      if (error) return toast(error.message);
+      toast("Устгалаа"); load();
+    }
+  });
+  $("body").addEventListener("change", async (e) => {
+    const id = e.target.dataset.act; if (!id) return;
+    const { error } = await sb.from("products").update({ active: e.target.checked }).eq("id", id);
+    if (error) { e.target.checked = !e.target.checked; return toast(error.message); }
+    toast(e.target.checked ? "Дэлгүүрт харагдана" : "Дэлгүүрээс нуулаа");
+    const p = products.find((x) => x.id === id); if (p) p.active = e.target.checked;
+  });
+
+  $("pForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, btn = $("pSave"); btn.disabled = true;
+    try {
+      const existing = products.find((p) => p.id === f.id.value);
+      let image_url = existing?.image_url || null;
+      const file = f.image.files[0];
+      if (file) {
+        const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+        const path = `${crypto.randomUUID()}.${ext}`;
+        const { error: upErr } = await sb.storage.from("products").upload(path, file, { contentType: file.type });
+        if (upErr) throw upErr;
+        image_url = sb.storage.from("products").getPublicUrl(path).data.publicUrl;
+      }
+      const row = {
+        name: f.name.value.trim(), category: f.category.value.trim() || null,
+        description: f.description.value.trim() || null,
+        price: Number(f.price.value), old_price: f.old_price.value ? Number(f.old_price.value) : null,
+        stock: existing?.stock ?? 0, active: f.active.checked, image_url,
+        sizes: f.sizes.value.split(",").map((s) => s.trim()).filter(Boolean),
+      };
+      const { error } = f.id.value
+        ? await sb.from("products").update(row).eq("id", f.id.value)
+        : await sb.from("products").insert(row);
+      if (error) throw error;
+      $("pOverlay").classList.remove("open"); toast("Хадгаллаа"); load();
+    } catch (err) { toast(err.message); } finally { btn.disabled = false; }
+  });
+
+  $("pForm").addEventListener("click", (e) => { const b = e.target.closest("[data-preset]"); if (b) $("pForm").sizes.value = b.dataset.preset; });
+
+  // ---- Katalog oruulah (admin erhteer, SQL-gui) ----
+  let catalog = [];
+  $("importBtn").onclick = async () => {
+    $("iOverlay").classList.add("open");
+    $("iList").innerHTML = '<div class="empty">Ачаалж байна...</div>';
+    catalog = window.CATALOG || [];
+    if (!catalog.length) { $("iList").innerHTML = '<div class="empty">admin/catalog.js олдсонгүй. admin хавтсыг бүтнээр нь байршуулсан эсэхээ шалгана уу.</div>'; return; }
+    const have = new Set(products.map((p) => p.name));
+    const fresh = catalog.filter((c) => !have.has(c.name));
+    $("iList").innerHTML = catalog.map((c) => `<div class="row">
+      <img class="thumb" style="width:42px;height:42px" src="${esc(c.image)}" alt="">
+      <div class="grow"><b>${esc(c.name)}</b><span class="muted small">${esc(c.category)} · ${esc(c.sizes.join(", "))}</span></div>
+      <span class="tag ${have.has(c.name) ? "gray" : "confirmed"}" style="${have.has(c.name) ? "opacity:.6" : ""}">${have.has(c.name) ? "байгаа" : money(c.price)}</span></div>`).join("");
+    $("iGo").textContent = fresh.length ? `${fresh.length} бараа оруулах` : "Шинэ бараа алга";
+    $("iGo").disabled = !fresh.length && !$("iDemo").checked;
+  };
+  $("iCancel").onclick = () => $("iOverlay").classList.remove("open");
+  $("iOverlay").addEventListener("click", (e) => { if (e.target === $("iOverlay")) $("iOverlay").classList.remove("open"); });
+  $("iDemo").onchange = () => { $("iGo").disabled = false; };
+  $("iGo").onclick = async () => {
+    const btn = $("iGo"); btn.disabled = true; btn.textContent = "Оруулж байна...";
+    try {
+      const have = new Set(products.map((p) => p.name));
+      const rows = catalog.filter((c) => !have.has(c.name)).map((c) => ({
+        name: c.name, category: c.category, description: c.description, price: c.price, old_price: c.old_price ?? null,
+        stock: 0, sizes: c.sizes, image_url: c.image, active: true,
+      }));
+      if (rows.length) { const { error } = await sb.from("products").insert(rows); if (error) throw error; }
+      if ($("iDemo").checked) { const { error } = await sb.from("products").delete().like("image_url", "/img/%.svg"); if (error) throw error; }
+      $("iOverlay").classList.remove("open"); toast(rows.length + " бараа нэмэгдлээ"); load();
+    } catch (err) { toast(err.message); } finally { btn.disabled = false; }
+  };
+
+  requireAdmin("products", "Бараа", "Бараа нэмэх, засах, үлдэгдэл удирдах").then((u) => { if (u) load(); });
+</script>
+</body>
+</html>

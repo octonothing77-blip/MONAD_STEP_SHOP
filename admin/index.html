@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monad Admin - Нэвтрэх</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap&subset=cyrillic">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<div class="auth">
+  <i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
+
+  <section class="auth-hero">
+    <div class="brand"><div class="dot">M</div><div>MONAD<small>ADMIN</small></div></div>
+    <div>
+      <h2>Дэлгүүрээ нэг дороос удирд</h2>
+      <p class="lead">Захиалга, бараа, үлдэгдэл, орлогыг бодит цагт хянаж, захиалгаа хоромхон зуур баталгаажуул.</p>
+      <div class="feat"><span id="f1"></span>Захиалга хүлээн авч баталгаажуулах</div>
+      <div class="feat"><span id="f2"></span>Бараа, үнэ, хямдрал, зураг удирдах</div>
+      <div class="feat"><span id="f3"></span>QPay төлбөрийн автомат шалгалт</div>
+    </div>
+    <div class="muted small">© <span id="yr"></span> Monad Shop</div>
+  </section>
+
+  <section class="auth-form">
+    <div class="box">
+      <div class="brand"><div class="dot">M</div><div>MONAD<small>ADMIN</small></div></div>
+      <h1>Тавтай морил 👋</h1>
+      <p>Админ эрхээрээ нэвтэрнэ үү.</p>
+      <form id="loginForm">
+        <label for="email">Имэйл</label><input id="email" type="email" name="email" autocomplete="username" placeholder="name@example.com" required>
+        <label for="password">Нууц үг</label>
+        <div class="pw"><input id="password" type="password" name="password" autocomplete="current-password" placeholder="••••••••" required><button type="button" id="showPw">Харах</button></div>
+        <button class="btn" style="width:100%;margin-top:22px;height:48px" id="loginBtn">Нэвтрэх</button>
+      </form>
+      <div id="msg"></div>
+    </div>
+  </section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../config.js"></script>
+<script src="common.js"></script>
+<script>
+  $("yr").textContent = new Date().getFullYear();
+  $("f1").innerHTML = aicon("orders"); $("f2").innerHTML = aicon("box"); $("f3").innerHTML = aicon("money");
+  $("showPw").onclick = () => { const p = $("password"); p.type = p.type === "password" ? "text" : "password"; $("showPw").textContent = p.type === "password" ? "Харах" : "Нуух"; };
+
+  const say = (text, cls = "err") => { $("msg").innerHTML = text ? `<div class="msg ${cls}">${text}</div>` : ""; };
+
+  // Nevtersen user-iin admin eseh, buruu bol yagaad gesniig tailbarlana
+  function explain(st) {
+    if (st.state === "error") return `Нэвтэрлээ, гэхдээ <b>admins</b> хүснэгтийг уншиж чадсангүй (<code>${esc(st.error.message)}</code>). Supabase SQL Editor дээр <b>schema.sql</b>-ийг ажиллуулсан эсэхээ шалгана уу.`;
+    if (st.state === "notadmin") return `<b>${esc(st.user.email)}</b> нэвтэрлээ, гэхдээ админ жагсаалтад алга. Supabase SQL Editor дээр <b>add_admin.sql</b>-ийг ажиллуулна уу.`;
+    return "";
+  }
+
+  adminStatus().then(async (st) => {
+    if (st.state === "ok") return location.replace(ADMIN_HOME);
+    if (st.state !== "none") say(explain(st), "warn");
+  });
+
+  $("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault(); say("");
+    const f = new FormData(e.target);
+    const btn = $("loginBtn"); btn.disabled = true; btn.textContent = "Түр хүлээнэ үү...";
+    const { error } = await sb.auth.signInWithPassword({ email: f.get("email").trim(), password: f.get("password") });
+    btn.disabled = false; btn.textContent = "Нэвтрэх";
+    if (error) {
+      if (/invalid login/i.test(error.message))
+        return say("Имэйл эсвэл нууц үг буруу байна, эсвэл энэ хэрэглэгч Supabase <b>Authentication > Users</b> дээр үүсээгүй байна.");
+      if (/not confirmed/i.test(error.message))
+        return say("Имэйл баталгаажаагүй байна. Supabase <b>Authentication > Users</b> дээр хэрэглэгчийг сонгоод <b>Confirm user</b> дарна уу.");
+      return say(esc(error.message));
+    }
+    const st = await adminStatus();
+    if (st.state === "ok") return location.replace(ADMIN_HOME);
+    say(explain(st), "warn");
+  });
+</script>
+</body>
+</html>

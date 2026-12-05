@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Миний сагс - Monad Shop</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap&subset=cyrillic">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap" style="max-width:760px">
+  <h1 style="font-size:24px;margin-bottom:6px">Миний сагс</h1>
+  <div id="items"></div>
+  <div id="summary" class="hide">
+    <div class="lead">🕒 Бараа захиалгаар ирнэ. Төлбөр төлснөөс хойш <span id="leadT"></span> дараа ирнэ.</div>
+    <div id="dlv" class="dlv"></div>
+    <div class="sumline"><span>Барааны дүн</span><span id="sub"></span></div>
+    <div class="sumline"><span>Хүргэлт</span><span id="fee"></span></div>
+    <div class="sumline tot"><span>Нийт дүн</span><span id="total"></span></div>
+    <a class="btn block" href="checkout.html" style="margin-top:16px">Төлбөр төлөх</a>
+    <div class="infocard"><span id="i1"></span><div><h3>Хүргэлтийн нөхцөл</h3><p>Хот дотор 24-48 цагийн дотор хүргэнэ. Хүргэлт 5,000₮, 3 ба түүнээс дээш бараа авбал үнэгүй.</p></div></div>
+    <div class="infocard"><span id="i2"></span><div><h3>Төлбөрийн нөхцөл</h3><p>Төлбөрийг QPay-р шууд төлнө. Захиалга төлбөр төлөгдсөний дараа баталгаажна.</p></div></div>
+  </div>
+  <div id="sug" class="hide">
+    <div class="sec-h"><h2>Санал болгох бүтээгдэхүүн</h2></div>
+    <div class="grid" id="sugGrid"></div>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+  layout("cart");
+  $("#i1").innerHTML = icon("truck"); $("#i2").innerHTML = icon("wallet");
+  $("#leadT").textContent = (MONAD.LEAD_TIME || "7-14 хоног") + "ийн";
+  let list = [];
+
+  function render() {
+    const lines = Object.entries(cart).map(([k, q]) => { const { id, size } = cparse(k); return { k, size, q, p: list.find((x) => x.id === id) }; }).filter((l) => l.p);
+    $("#summary").classList.toggle("hide", !lines.length);
+    if (!lines.length) {
+      $("#items").innerHTML = `<div class="empty">${icon("cart")}<p>Сагс хоосон байна.</p><a class="btn" href="products.html">Дэлгүүр хэсэх</a></div>`;
+    } else {
+      $("#items").innerHTML = lines.map(({ k, p, q, size }) => {
+        const d = discount(p);
+        return `<div class="citem">
+          <a class="pimg" href="product.html?id=${p.id}">${p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : `<div class="noimg">—</div>`}</a>
+          <div><a class="nm" href="product.html?id=${p.id}">${esc(p.name)}</a>${size ? `<div><span class="csz">Размер ${esc(size)}</span></div>` : ""}</div>
+          <div class="pr"><b>${money(p.price * q)}</b>${d ? `<s>${money(p.old_price * q)}</s>` : ""}</div>
+          <div class="ctl"><span style="font-weight:700">Тоо хэмжээ</span>
+            <div style="display:flex;gap:10px"><button class="trashbtn" data-del="${esc(k)}" aria-label="Устгах">${icon("trash")}</button>
+            <div class="stepper"><button data-dec="${esc(k)}">${icon("minus")}</button><span>${q}</span><button data-inc="${esc(k)}">${icon("plus")}</button></div></div>
+          </div></div>`;
+      }).join("");
+      const sub = lines.reduce((s, l) => s + l.p.price * l.q, 0), n = lines.reduce((s, l) => s + l.q, 0), fee = deliveryFee(n);
+      const freeQty = MONAD.FREE_DELIVERY_QTY ?? 3;
+      $("#sub").textContent = money(sub);
+      $("#fee").textContent = fee ? money(fee) : "Үнэгүй";
+      $("#total").textContent = money(sub + fee);
+      $("#dlv").className = "dlv" + (fee ? "" : " free");
+      $("#dlv").innerHTML = fee ? `🚚 Дахиад <b>${freeQty - n}</b> бараа нэмбэл хүргэлт <b>үнэгүй</b> болно.` : `🎉 ${freeQty}+ бараа авсан тул хүргэлт үнэгүй!`;
+    }
+    const inCart = new Set(Object.keys(cart).map((k) => cparse(k).id));
+    const rest = list.filter((p) => !inCart.has(p.id)).slice(0, 4);
+    $("#sug").classList.toggle("hide", !rest.length);
+    $("#sugGrid").innerHTML = rest.map(cardHTML).join("");
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-inc],[data-dec],[data-del]"); if (!b) return;
+    const k = b.dataset.inc || b.dataset.dec || b.dataset.del, p = list.find((x) => x.id === cparse(k).id);
+    if (b.dataset.inc) { if (qtyOf(p.id) < 20) cart[k]++; else toast("Хамгийн ихдээ 20 ширхэг"); }
+    if (b.dataset.dec) { cart[k]--; if (cart[k] <= 0) delete cart[k]; }
+    if (b.dataset.del) delete cart[k];
+    saveCart(); render();
+  });
+  // Sanal bolgoh baraag sagslaad sag shinechleh
+  document.addEventListener("click", (e) => { if (e.target.closest("#pickAdd,[data-add]")) setTimeout(render, 50); });
+
+  getProducts().then((l) => { list = l; render(); });
+</script>
+</body>
+</html>

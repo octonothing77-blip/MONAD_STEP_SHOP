@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monad Admin - Захиалгууд</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap&subset=cyrillic">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside><div class="scrim" id="scrim"></div>
+  <div class="main">
+    <div class="topbar" id="topbar"></div>
+    <div class="page">
+      <div class="toolbar">
+        <input class="grow" id="q" type="search" placeholder="Нэр, утас, дугаараар хайх...">
+        <button class="btn ghost" id="reload">Шинэчлэх</button>
+      </div>
+      <div class="seg" id="seg" style="margin-bottom:16px"></div>
+      <div class="card tbl"><div class="scroll"><table>
+        <thead><tr><th>#</th><th>Үйлчлүүлэгч</th><th>Бараа</th><th>Дүн</th><th>Төлөв</th><th></th></tr></thead>
+        <tbody id="body"></tbody></table></div></div>
+    </div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../config.js"></script>
+<script src="common.js"></script>
+<script>
+  let all = [], filter = "";
+
+  async function load() {
+    const { data, error } = await sb.from("orders").select("*, order_items(*)").order("created_at", { ascending: false }).limit(300);
+    if (error) return toast(error.message);
+    all = data; render();
+  }
+
+  function render() {
+    const counts = { "": all.length };
+    all.forEach((o) => counts[o.status] = (counts[o.status] || 0) + 1);
+    $("seg").innerHTML = [["", "Бүгд"], ["pending", "Төлбөр хүлээж буй"], ["paid", "Төлөгдсөн"], ["confirmed", "Баталгаажсан"], ["cancelled", "Цуцлагдсан"]]
+      .map(([k, l]) => `<button class="${filter === k ? "on" : ""}" data-f="${k}">${l}<i>${counts[k] || 0}</i></button>`).join("");
+    const q = $("q").value.trim().toLowerCase();
+    const list = all.filter((o) => (!filter || o.status === filter) &&
+      (!q || String(o.order_no).includes(q) || o.customer_name.toLowerCase().includes(q) || o.phone.includes(q)));
+    $("body").innerHTML = list.map((o) => `<tr>
+      <td><b>#${o.order_no}</b><div class="muted small">${new Date(o.created_at).toLocaleString("mn-MN")}</div></td>
+      <td><b>${esc(o.customer_name)}</b><div class="muted small">${esc(o.phone)}</div><div class="muted small" style="max-width:240px">${esc(o.address)}</div>${o.note ? `<div class="small" style="color:#b45309">📝 ${esc(o.note)}</div>` : ""}</td>
+      <td>${o.order_items.map((i) => `${esc(i.name)}${i.size ? ` <b>(${esc(i.size)})</b>` : ""} <span class="muted">× ${i.qty}</span>`).join("<br>")}</td>
+      <td><b>${money(o.total)}</b><div class="muted small">Хүргэлт: ${Number(o.delivery_fee) ? money(o.delivery_fee) : "үнэгүй"}</div></td>
+      <td><span class="tag ${o.status}">${STATUS[o.status]}</span></td>
+      <td><div class="acts">
+        ${o.status === "paid" ? `<button class="btn ok sm" data-st="confirmed" data-id="${o.id}">Батлах</button>` : ""}
+        ${o.status === "pending" ? `<button class="btn ok sm" data-st="paid" data-id="${o.id}" title="Гараар төлөгдсөн гэж тэмдэглэх">Төлөгдсөн</button>` : ""}
+        ${o.status !== "cancelled" && o.status !== "confirmed" ? `<button class="btn bad sm" data-st="cancelled" data-id="${o.id}">Цуцлах</button>` : ""}
+      </div></td></tr>`).join("") || `<tr><td colspan="6" class="empty">Захиалга алга</td></tr>`;
+  }
+
+  $("seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { filter = b.dataset.f; render(); } });
+  $("q").addEventListener("input", render);
+  $("reload").onclick = load;
+  $("body").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-st]"); if (!b) return;
+    if (b.dataset.st === "cancelled" && !confirm("Захиалгыг цуцлах уу? Барааны үлдэгдэл буцаагдана.")) return;
+    b.disabled = true;
+    const { error } = await sb.rpc("admin_set_status", { p_id: b.dataset.id, p_status: b.dataset.st });
+    if (error) { b.disabled = false; return toast(error.message); }
+    toast("Төлөв шинэчлэгдлээ"); load();
+  });
+
+  requireAdmin("orders", "Захиалгууд", "Захиалга хүлээн авч, баталгаажуулна").then((u) => {
+    if (!u) return; load(); setInterval(load, 20000);
+  });
+</script>
+</body>
+</html>
