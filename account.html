@@ -58,6 +58,7 @@
       <h2 style="margin-top:0">Хүргэлтийн мэдээлэл</h2>
       <label for="pName">Нэр</label>
       <input id="pName" name="name" required>
+
       <label for="pDistrict">Дүүрэг</label>
       <select id="pDistrict" name="district">
         <option value="">Дүүрэг сонгох...</option>
@@ -71,8 +72,14 @@
         <option value="Багануур">Багануур дүүрэг</option>
         <option value="Багахангай">Багахангай дүүрэг</option>
       </select>
+
+      <label for="pKhoroo">Хороо</label>
+      <select id="pKhoroo" name="khoroo" disabled>
+        <option value="">Эхлээд дүүрэг сонгоно уу...</option>
+      </select>
+
       <label for="pAddress">Дэлгэрэнгүй хаяг</label>
-      <textarea id="pAddress" name="address" rows="2"></textarea>
+      <textarea id="pAddress" name="address" rows="2" placeholder="Хотхон, байр, орц, давхар, тоот..."></textarea>
       <button class="btn sm" id="saveProfileBtn" style="margin-top:14px">Хадгалах</button>
     </form>
 
@@ -208,7 +215,6 @@
       return;
     }
 
-    // Энэ дугаараар өмнө нь бүртгэл үүссэн бол identities хоосон буцдаг -> давхар бүртгэлийг хаана
     const isDuplicate = !data?.user || !Array.isArray(data.user.identities) || data.user.identities.length === 0;
     if (isDuplicate) {
       toast("Энэ утасны дугаар бүртгэлтэй байна. Нэвтэрнэ үү");
@@ -219,7 +225,6 @@
       return;
     }
 
-    // Шинэ хэрэглэгч амжилттай үүслээ
     if (data?.session) {
       await afterAuth();
       return;
@@ -241,11 +246,52 @@
     resetRegButton(0);
   });
 
+  // Дүүрэг бүрийн хорооны тоо
+  const KHOROO_COUNTS = {
+    "Баянгол": 34,
+    "Баянзүрх": 43,
+    "Сүхбаатар": 20,
+    "Сонгинохайрхан": 43,
+    "Хан-Уул": 25,
+    "Чингэлтэй": 24,
+    "Налайх": 8,
+    "Багануур": 5,
+    "Багахангай": 2,
+  };
+
+  function populateKhoroo(district, selectedVal = "") {
+    const sel = $("#pKhoroo");
+    const max = KHOROO_COUNTS[district] || 0;
+    if (!max) {
+      sel.innerHTML = `<option value="">Эхлээд дүүрэг сонгоно уу...</option>`;
+      sel.disabled = true;
+      return;
+    }
+    let opts = `<option value="">Хороо сонгох...</option>`;
+    for (let i = 1; i <= max; i++) {
+      const val = `${i}-р хороо`;
+      opts += `<option value="${val}">${val}</option>`;
+    }
+    sel.innerHTML = opts;
+    sel.disabled = false;
+    if (selectedVal) sel.value = selectedVal;
+  }
+
+  $("#pDistrict").addEventListener("change", (e) => {
+    populateKhoroo(e.target.value, "");
+  });
+
   function splitAddress(fullAddr) {
     const s = String(fullAddr || "").trim();
-    const m = s.match(/^(Баянгол|Баянзүрх|Сүхбаатар|Сонгинохайрхан|Хан-Уул|Чингэлтэй|Налайх|Багануур|Багахангай)(?:\s*дүүрэг)?[,\s]+(.*)$/i);
-    if (m) return { district: m[1], rest: m[2] };
-    return { district: "", rest: s };
+    const m = s.match(/^(Баянгол|Баянзүрх|Сүхбаатар|Сонгинохайрхан|Хан-Уул|Чингэлтэй|Налайх|Багануур|Багахангай)(?:\s*дүүрэг)?[,\s]+(?:(\d+-р\s*хороо)[,\s]+)?(.*)$/i);
+    if (m) {
+      return {
+        district: m[1],
+        khoroo: m[2] ? m[2].replace(/\s+/g, " ") : "",
+        rest: m[3] || "",
+      };
+    }
+    return { district: "", khoroo: "", rest: s };
   }
 
   (async () => {
@@ -263,7 +309,10 @@
     $("#pName").value = m.name || "";
 
     const parsed = splitAddress(m.address || "");
-    if (parsed.district) $("#pDistrict").value = parsed.district;
+    if (parsed.district) {
+      $("#pDistrict").value = parsed.district;
+      populateKhoroo(parsed.district, parsed.khoroo);
+    }
     $("#pAddress").value = parsed.rest || "";
 
     $("#profileForm").addEventListener("submit", async (e) => {
@@ -272,8 +321,14 @@
       pBtn.disabled = true;
       const newName = $("#pName").value.trim();
       const dist = $("#pDistrict").value;
+      const khoroo = $("#pKhoroo").value;
       const addr = $("#pAddress").value.trim();
-      const fullAddr = dist ? `${dist} дүүрэг, ${addr}` : addr;
+
+      const parts = [];
+      if (dist) parts.push(`${dist} дүүрэг`);
+      if (khoroo) parts.push(khoroo);
+      if (addr) parts.push(addr);
+      const fullAddr = parts.join(", ");
 
       const { error } = await sb.auth.updateUser({
         data: { name: newName, address: fullAddr },
