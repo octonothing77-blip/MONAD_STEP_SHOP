@@ -45,7 +45,12 @@
         <option value="Багануур">Багануур дүүрэг</option>
         <option value="Багахангай">Багахангай дүүрэг</option>
       </select>
-      <label for="address">Дэлгэрэнгүй хаяг (Хороо, хотхон, байр, тоот)</label><textarea id="address" name="address" rows="3" autocomplete="street-address" placeholder="Жишээ: 15-р хороо, Хурд хороолол 12-р байр 45 тоот" required></textarea>
+      <label for="khoroo">Хороо</label>
+      <select id="khoroo" name="khoroo" required disabled>
+        <option value="">Эхлээд дүүрэг сонгоно уу...</option>
+      </select>
+      <label for="address">Дэлгэрэнгүй хаяг (Хотхон, байр, орц, давхар, тоот)</label>
+      <textarea id="address" name="address" rows="3" autocomplete="street-address" placeholder="Жишээ: Хурд хороолол 12-р байр 2-р орц 45 тоот" required></textarea>
       <label for="note">Тэмдэглэл (заавал биш)</label><textarea id="note" name="note" rows="2"></textarea>
       <button class="btn block" id="submitOrder" style="margin-top:18px">Захиалга баталгаажуулах</button>
     </form>
@@ -82,11 +87,51 @@
     $("#step2").classList.toggle("hide", n !== 2);
   };
 
+  const KHOROO_COUNTS = {
+    "Баянгол": 34,
+    "Баянзүрх": 43,
+    "Сүхбаатар": 20,
+    "Сонгинохайрхан": 43,
+    "Хан-Уул": 25,
+    "Чингэлтэй": 24,
+    "Налайх": 8,
+    "Багануур": 5,
+    "Багахангай": 2,
+  };
+
+  function populateKhoroo(district, selectedVal = "") {
+    const sel = $("#khoroo");
+    const max = KHOROO_COUNTS[district] || 0;
+    if (!max) {
+      sel.innerHTML = `<option value="">Эхлээд дүүрэг сонгоно уу...</option>`;
+      sel.disabled = true;
+      return;
+    }
+    let opts = `<option value="">Хороо сонгох...</option>`;
+    for (let i = 1; i <= max; i++) {
+      const val = `${i}-р хороо`;
+      opts += `<option value="${val}">${val}</option>`;
+    }
+    sel.innerHTML = opts;
+    sel.disabled = false;
+    if (selectedVal) sel.value = selectedVal;
+  }
+
+  $("#district").addEventListener("change", (e) => {
+    populateKhoroo(e.target.value, "");
+  });
+
   function splitAddress(fullAddr) {
     const s = String(fullAddr || "").trim();
-    const m = s.match(/^(Баянгол|Баянзүрх|Сүхбаатар|Сонгинохайрхан|Хан-Уул|Чингэлтэй|Налайх|Багануур|Багахангай)(?:\s*дүүрэг)?[,\s]+(.*)$/i);
-    if (m) return { district: m[1], rest: m[2] };
-    return { district: "", rest: s };
+    const m = s.match(/^(Баянгол|Баянзүрх|Сүхбаатар|Сонгинохайрхан|Хан-Уул|Чингэлтэй|Налайх|Багануур|Багахангай)(?:\s*дүүрэг)?[,\s]+(?:(\d+-р\s*хороо)[,\s]+)?(.*)$/i);
+    if (m) {
+      return {
+        district: m[1],
+        khoroo: m[2] ? m[2].replace(/\s+/g, " ") : "",
+        rest: m[3] || "",
+      };
+    }
+    return { district: "", khoroo: "", rest: s };
   }
 
   (async () => {
@@ -104,69 +149,4 @@
       <div class="c-line">
         <div class="c-line-l">
           ${p.image_url ? `<img class="c-thumb" src="${esc(p.image_url)}" alt="${esc(p.name)}">` : `<div class="c-thumb"></div>`}
-          <span>${esc(p.name)}${size ? ` (${esc(size)})` : ""} × ${q}</span>
-        </div>
-        <b>${money(p.price * q)}</b>
-      </div>`).join("");
-    const sub = lines.reduce((s, l) => s + l.p.price * l.q, 0), fee = deliveryFee(lines.reduce((s, l) => s + l.q, 0));
-    $("#sub").textContent = money(sub); $("#fee").textContent = fee ? money(fee) : "Үнэгүй"; $("#total").textContent = money(sub + fee);
-    show(1);
-
-    const saved = store.get("monad_contact", {});
-    if (saved.name) $("#name").value = saved.name;
-    if (saved.phone) $("#phone").value = saved.phone;
-    if (saved.district) $("#district").value = saved.district;
-    if (saved.address) $("#address").value = saved.address;
-
-    const m = user.user_metadata || {};
-    if (m.phone) {
-      $("#phone").value = m.phone;
-      $("#phone").readOnly = true;
-    } else {
-      $("#phone").readOnly = false;
-    }
-    if (m.name) $("#name").value = m.name;
-    if (m.address) {
-      const parsed = splitAddress(m.address);
-      if (parsed.district) $("#district").value = parsed.district;
-      $("#address").value = parsed.rest;
-    }
-  })();
-
-  $("#orderForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const f = new FormData(e.target);
-    const district = f.get("district");
-    const rawAddress = f.get("address").trim();
-    const fullAddress = district ? `${district} дүүрэг, ${rawAddress}` : rawAddress;
-
-    const btn = $("#submitOrder"); btn.disabled = true; btn.textContent = "Түр хүлээнэ үү...";
-    let order;
-    try {
-      const items = Object.entries(cart).map(([k, qty]) => ({ id: cparse(k).id, size: cparse(k).size, qty }));
-      const { data, error } = await sb.rpc("create_order", {
-        p_name: f.get("name"), p_phone: f.get("phone"), p_address: fullAddress, p_note: f.get("note"), p_items: items,
-      });
-      if (error) throw error;
-      order = data;
-    } catch (err) {
-      toast(err.message || "Алдаа гарлаа");
-      btn.disabled = false; btn.textContent = "Захиалга баталгаажуулах"; return;
-    }
-
-    store.set("monad_contact", { name: f.get("name"), phone: f.get("phone"), district, address: rawAddress });
-    cart = {}; saveCart();
-    getUser().then((u) => { if (u) sb.auth.updateUser({ data: { name: f.get("name"), address: fullAddress } }); });
-
-    $("#orderInfo").textContent = `Захиалга #${order.order_no} · Төлөх дүн: ${money(order.total)}`;
-    $("#bankDetails").innerHTML = `
-      <div class="bank-row"><span class="muted">Банк</span><b>${esc(MONAD.BANK_NAME || "Хаан банк")}</b></div>
-      <div class="bank-row"><span class="muted">Дансны дугаар</span><b>${esc(MONAD.BANK_ACCOUNT || "5000000000")}</b></div>
-      <div class="bank-row"><span class="muted">Хүлээн авагч</span><b>${esc(MONAD.BANK_HOLDER || "MONAD STEP")}</b></div>
-      <div class="bank-row"><span class="muted">Төлөх дүн</span><b>${money(order.total)}</b></div>
-      <div class="bank-row"><span class="muted">Гүйлгээний утга</span><b>#${order.order_no} ${esc(f.get("phone"))}</b></div>`;
-    show(2);
-  });
-</script>
-</body>
-</html>
+          <span>${esc(p.name)}${size ? ` (${esc(size)})` : ""} × ${
