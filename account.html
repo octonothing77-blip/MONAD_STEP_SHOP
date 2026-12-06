@@ -155,6 +155,20 @@
 
   let regCooldown = false;
 
+  function resetRegButton(delay = 0) {
+    const btn = $("#regBtn");
+    const run = () => {
+      regCooldown = false;
+      btn.disabled = false;
+      btn.textContent = "Бүртгүүлэх";
+    };
+    if (delay > 0) {
+      setTimeout(run, delay);
+    } else {
+      run();
+    }
+  }
+
   $("#regForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (regCooldown) {
@@ -190,21 +204,27 @@
         $("#lPhone").value = phone;
         setTab("login");
       }
-      setTimeout(() => {
-        regCooldown = false;
-        btn.disabled = false;
-        btn.textContent = "Бүртгүүлэх";
-      }, 4000);
+      resetRegButton(4000);
       return;
     }
 
-    // Хэрэв session шууд үүссэн бол нэвтэрсэн гэж үзнэ
+    // Энэ дугаараар өмнө нь бүртгэл үүссэн бол identities хоосон буцдаг -> давхар бүртгэлийг хаана
+    const isDuplicate = !data?.user || !Array.isArray(data.user.identities) || data.user.identities.length === 0;
+    if (isDuplicate) {
+      toast("Энэ утасны дугаар бүртгэлтэй байна. Нэвтэрнэ үү");
+      $("#lPhone").value = phone;
+      $("#lPass").value = "";
+      setTab("login");
+      resetRegButton(0);
+      return;
+    }
+
+    // Шинэ хэрэглэгч амжилттай үүслээ
     if (data?.session) {
       await afterAuth();
       return;
     }
 
-    // Хэрэв confirm email асаалттай үед session шууд үүсээгүй бол шууд password-оор нэвтрэхийг оролдоно
     const { error: loginErr } = await sb.auth.signInWithPassword({
       email: toAuthEmail(phone),
       password,
@@ -218,9 +238,7 @@
     toast("Бүртгэл үүслээ. Нэвтрэх хэсгээр орно уу");
     $("#lPhone").value = phone;
     setTab("login");
-    regCooldown = false;
-    btn.disabled = false;
-    btn.textContent = "Бүртгүүлэх";
+    resetRegButton(0);
   });
 
   function splitAddress(fullAddr) {
